@@ -62,6 +62,7 @@ Open http://localhost:5173.
 | Where | Name | Purpose |
 |---|---|---|
 | backend | `MONGODB_URI` | MongoDB connection string |
+| backend | `MONGODB_PASSWORD` | Optional. Replaces the password in `MONGODB_URI`, so it can be pasted as it is |
 | backend | `MONGODB_DB` | Database name, `hisaab` by default |
 | backend | `CORS_ORIGIN` | Frontend addresses allowed to call the API, separated by commas |
 | backend | `PORT` | Local port, 5000 by default |

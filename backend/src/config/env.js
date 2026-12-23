@@ -11,9 +11,19 @@ function parseOrigins(value) {
     .filter(Boolean);
 }
 
+// Puts MONGODB_PASSWORD into the connection string. The password can then be
+// pasted exactly as MongoDB Atlas shows it, because it is URL-encoded here.
+export function withPassword(uri, password) {
+  if (!password?.trim()) return uri;
+  return uri.replace(
+    /^(mongodb(?:\+srv)?:\/\/[^:@/]+)(?::[^@/]*)?@/,
+    (match, start) => `${start}:${encodeURIComponent(password.trim())}@`,
+  );
+}
+
 export const env = {
   port: Number(process.env.PORT) || 5000,
-  mongoUri: process.env.MONGODB_URI || '',
+  mongoUri: withPassword(process.env.MONGODB_URI || '', process.env.MONGODB_PASSWORD),
   mongoDb: process.env.MONGODB_DB || 'hisaab',
   corsOrigins: parseOrigins(process.env.CORS_ORIGIN || DEFAULT_ORIGINS),
 };
