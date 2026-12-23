@@ -27,6 +27,7 @@ export function useExpenses() {
   const add = useCallback(async (values) => {
     const created = await api.createExpense(values);
     setExpenses((current) => [created, ...current]);
+    return created;
   }, []);
 
   const edit = useCallback(async (id, values) => {

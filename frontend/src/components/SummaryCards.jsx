@@ -37,7 +37,7 @@ function BalanceNote({ summary, breakdown, periodLabel }) {
   );
 }
 
-function TotalCard({ label, amount, count, kind }) {
+function TotalCard({ label, amount, count, kind, before }) {
   const Icon = kind === 'income' ? ArrowDownLeft : ArrowUpRight;
   return (
     <section className="card total" aria-label={label}>
@@ -47,23 +47,32 @@ function TotalCard({ label, amount, count, kind }) {
       <div>
         <h2>{label}</h2>
         <p className="total-amount" data-testid={kind}>{formatMoney(amount)}</p>
-        <p className="muted">{count === 1 ? '1 entry' : `${count} entries`}</p>
+        <p className="muted">{count === 1 ? '1 entry' : `${count} entries`}
+          {before && `, ${formatMoney(before.amount)} in ${before.name}`}</p>
       </div>
     </section>
   );
 }
 
-export default function SummaryCards({ summary, breakdown, entries, periodLabel }) {
+export default function SummaryCards({ summary, breakdown, entries, periodLabel, previous }) {
   const incomeCount = entries.filter((entry) => entry.type === 'Income').length;
+  const before = (amount) => previous && { name: previous.name, amount };
   return (
     <div className="summary">
       <BalanceNote summary={summary} breakdown={breakdown} periodLabel={periodLabel} />
-      <TotalCard label="Total income" kind="income" amount={summary.income} count={incomeCount} />
+      <TotalCard
+        label="Total income"
+        kind="income"
+        amount={summary.income}
+        count={incomeCount}
+        before={before(previous?.income)}
+      />
       <TotalCard
         label="Total expense"
         kind="expense"
         amount={summary.expense}
         count={entries.length - incomeCount}
+        before={before(previous?.expense)}
       />
     </div>
   );

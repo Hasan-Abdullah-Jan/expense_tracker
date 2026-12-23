@@ -26,9 +26,9 @@ export default function FilterBar({ filters, onChange, counts, onExport, canExpo
           onChange={(event) => onChange({ type: event.target.value })}
           aria-label="Filter by type"
         >
-          <option value="All">Income and expense</option>
-          <option value="Income">Income only</option>
-          <option value="Expense">Expense only</option>
+          <option value="All">All types</option>
+          <option value="Income">Income</option>
+          <option value="Expense">Expense</option>
         </select>
         <select
           value={filters.sort}

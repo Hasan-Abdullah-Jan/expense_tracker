@@ -1,14 +1,14 @@
-import { Pencil, Trash2 } from 'lucide-react';
+import { Pencil, Repeat2, Trash2 } from 'lucide-react';
 import { CATEGORY_ICONS } from '../constants.js';
 import { formatDate, formatMoney, parseDate } from '../utils/format.js';
 
-export default function ExpenseItem({ expense, onEdit, onDelete }) {
+export default function ExpenseItem({ expense, isFresh, onEdit, onRepeat, onDelete }) {
   const Icon = CATEGORY_ICONS[expense.category];
   const date = parseDate(expense.date);
   const isIncome = expense.type === 'Income';
 
   return (
-    <li className="entry">
+    <li className={`entry ${isFresh ? 'fresh' : ''}`}>
       <time dateTime={expense.date} title={formatDate(expense.date)}>
         <strong>{date.getDate()}</strong>
         <span>{date.toLocaleDateString('en-GB', { weekday: 'short' })}</span>
@@ -22,6 +22,9 @@ export default function ExpenseItem({ expense, onEdit, onDelete }) {
         {isIncome ? '+' : '−'}{formatMoney(expense.amount)}
       </p>
       <div className="entry-actions">
+        <button type="button" className="icon-button repeat" onClick={() => onRepeat(expense)} aria-label={`Add ${expense.title} again`} title="Add again today">
+          <Repeat2 size={18} />
+        </button>
         <button type="button" className="icon-button" onClick={() => onEdit(expense)} aria-label={`Edit ${expense.title}`}>
           <Pencil size={17} />
         </button>

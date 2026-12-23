@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { CATEGORIES, CATEGORY_ICONS, TYPES } from '../constants.js';
 import { toDateString } from '../utils/format.js';
+import { guessCategory, suggestTitles } from '../utils/quickAdd.js';
 import { TITLE_MAX, validateForm } from '../utils/rules.js';
 import Modal from './Modal.jsx';
 
@@ -14,9 +15,17 @@ function FieldError({ id, message }) {
   return message ? <p className="field-error" id={id} role="alert">{message}</p> : null;
 }
 
-/** Adds a new entry, or edits `expense` when one is given. */
-export default function ExpenseForm({ expense, onSave, onClose }) {
-  const [form, setForm] = useState(() => (expense ? toForm(expense) : emptyForm()));
+const dayOffset = (days) => {
+  const today = new Date();
+  return toDateString(new Date(today.getFullYear(), today.getMonth(), today.getDate() - days));
+};
+const QUICK_DATES = [['Today', 0], ['Yesterday', 1]];
+
+/** Edits `expense` when one is given. Otherwise adds a new entry, starting from `draft` if there is one. */
+export default function ExpenseForm({ expense, draft, history, onSave, onClose }) {
+  const [form, setForm] = useState(() => (expense || draft ? toForm(expense ?? draft) : emptyForm()));
+  // Once the user picks a category, the guess must not overwrite it.
+  const [categoryChosen, setCategoryChosen] = useState(Boolean(expense || draft));
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const formRef = useRef(null);
@@ -25,6 +34,18 @@ export default function ExpenseForm({ expense, onSave, onClose }) {
     setForm((current) => ({ ...current, [field]: value }));
     setErrors((current) => ({ ...current, [field]: undefined, form: undefined }));
   };
+
+  const setTitle = (title) => {
+    set('title', title);
+    if (!categoryChosen) set('category', guessCategory(title, history) ?? '');
+  };
+
+  const applyPast = (past) => {
+    setForm((current) => ({ ...current, title: past.title, category: past.category, type: past.type }));
+    setErrors({});
+    setCategoryChosen(true);
+  };
+  const suggestions = expense ? [] : suggestTitles(form.title, history);
 
   const focusFirst = (found) => {
     const first = ['type', 'amount', 'title', 'category', 'date'].find((field) => found[field]);
@@ -105,10 +126,17 @@ export default function ExpenseForm({ expense, onSave, onClose }) {
             maxLength={TITLE_MAX}
             placeholder={form.type === 'Income' ? 'Salary, allowance, refund' : 'Groceries, petrol, rent'}
             value={form.title}
-            onChange={(event) => set('title', event.target.value)}
+            onChange={(event) => setTitle(event.target.value)}
             {...describe('title')}
           />
           <FieldError id="title-error" message={errors.title} />
+          {suggestions.length > 0 && (
+            <div className="hints" role="group" aria-label="Used before">
+              {suggestions.map((past) => (
+                <button key={past.id} type="button" onClick={() => applyPast(past)}>{past.title}</button>
+              ))}
+            </div>
+          )}
         </div>
 
         <fieldset className="field">
@@ -123,7 +151,10 @@ export default function ExpenseForm({ expense, onSave, onClose }) {
                     name="category"
                     value={category}
                     checked={form.category === category}
-                    onChange={() => set('category', category)}
+                    onChange={() => {
+                      set('category', category);
+                      setCategoryChosen(true);
+                    }}
                     {...describe('category')}
                   />
                   <Icon size={20} aria-hidden="true" />
@@ -137,16 +168,28 @@ export default function ExpenseForm({ expense, onSave, onClose }) {
 
         <div className="field">
           <label htmlFor="date">Date</label>
-          <input
-            id="date"
-            name="date"
-            type="date"
-            min="1970-01-01"
-            max="2100-12-31"
-            value={form.date}
-            onChange={(event) => set('date', event.target.value)}
-            {...describe('date')}
-          />
+          <div className="date-row">
+            <input
+              id="date"
+              name="date"
+              type="date"
+              min="1970-01-01"
+              max="2100-12-31"
+              value={form.date}
+              onChange={(event) => set('date', event.target.value)}
+              {...describe('date')}
+            />
+            {QUICK_DATES.map(([label, days]) => (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={form.date === dayOffset(days)}
+                onClick={() => set('date', dayOffset(days))}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           <FieldError id="date-error" message={errors.date} />
         </div>
 
