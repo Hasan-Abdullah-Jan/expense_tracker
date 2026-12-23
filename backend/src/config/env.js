@@ -13,8 +13,7 @@ function parseOrigins(value) {
 
 export const env = {
   port: Number(process.env.PORT) || 5000,
-  // POSTGRES_URL is the name used by the Supabase integration on Vercel.
-  databaseUrl: process.env.DATABASE_URL || process.env.POSTGRES_URL || '',
-  databaseCa: process.env.DATABASE_CA_CERT || '',
+  mongoUri: process.env.MONGODB_URI || '',
+  mongoDb: process.env.MONGODB_DB || 'hisaab',
   corsOrigins: parseOrigins(process.env.CORS_ORIGIN || DEFAULT_ORIGINS),
 };

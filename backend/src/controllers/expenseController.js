@@ -17,6 +17,17 @@ export async function listExpenses(req, res, next) {
   }
 }
 
+// GET /api/expenses/summary
+export async function getSummary(req, res, next) {
+  try {
+    const { values, errors } = validateFilters(req.query);
+    if (errors) return invalid(res, errors);
+    return res.status(200).json(await expenses.summarize(values));
+  } catch (error) {
+    return next(error);
+  }
+}
+
 // GET /api/expenses/:id
 export async function getExpense(req, res, next) {
   try {

@@ -1,14 +1,13 @@
 import { Router } from 'express';
 import {
-  createExpense, deleteExpense, getExpense, listExpenses, updateExpense,
+  createExpense, deleteExpense, getExpense, getSummary, listExpenses, updateExpense,
 } from '../controllers/expenseController.js';
-import { requireDatabase } from '../middleware/requireDatabase.js';
 
 const router = Router();
 
-router.use(requireDatabase);
-
 router.route('/').get(listExpenses).post(createExpense);
+// Must come before /:id, which would otherwise treat "summary" as an id.
+router.get('/summary', getSummary);
 router
   .route('/:id')
   .get(getExpense)

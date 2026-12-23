@@ -1,6 +1,6 @@
 # Hisaab: personal expense tracker
 
-Hisaab (حساب, "account") records what you earn and spend, and shows your total income, total expense and balance. Entries can be added, edited, deleted, searched and filtered by category.
+Hisaab (حساب, "account") records what you earn and spend, and shows your total income, total expense and balance. Type "chai 450 yesterday" and it becomes an entry.
 
 **Live app:** https://hisaab-web-ruddy.vercel.app  
 **Live API:** https://hisaab-api-beta.vercel.app/api/expenses
@@ -9,24 +9,26 @@ Hisaab (حساب, "account") records what you earn and spend, and shows your tot
 |---|---|
 | Frontend | React 19 (Vite) |
 | Backend | Node.js + Express 5, a separate REST API |
-| Database | Supabase (PostgreSQL) |
+| Database | MongoDB Atlas |
 | Hosting | Vercel, one project for the API and one for the frontend |
 
 The frontend talks only to the API. Only the API connects to the database.
 
 ## Features
 
-- Add, edit and delete entries, with a confirmation before deleting
+- **Quick add:** write an entry in plain words, such as `petrol 3200 on 4 dec` or `salary +48000`, and check the live preview before saving
+- Add, edit and delete entries, with a confirmation before deleting and an Undo after
+- Repeat an old entry with today's date, and get title and category suggestions from past entries
 - Summary cards for total income, total expense and balance
-- Filter by category, type or period, search by title, and sort
-- Six-month income and expense chart, and spending by category
+- Filter by category, type or period, search by title, and sort. The view is kept in the address, so it survives a refresh
+- Six-month income and expense chart (pick a month to see only that month), and spending by category
 - Banknote-style balance card whose woven pattern is drawn from your own spending mix
 - CSV export, dark theme, and keyboard shortcuts (`N` to add, `/` to search)
 - Loading, empty and error states, and a layout that works from 320px up
 
 ## Run it locally
 
-You need Node.js 20 or newer and a PostgreSQL connection string. A free [Supabase](https://supabase.com) project works.
+You need Node.js 20 or newer and a MongoDB connection string. A free [MongoDB Atlas](https://www.mongodb.com/atlas) cluster works. In Atlas, open Network Access and allow your address.
 
 **1. Backend**
 
@@ -36,13 +38,13 @@ npm install
 cp .env.example .env
 ```
 
-Open `.env` and set `DATABASE_URL`. Then start the API:
+Open `.env` and set `MONGODB_URI`. Then start the API:
 
 ```bash
 npm run dev
 ```
 
-It runs at http://localhost:5000 and creates the `expenses` table by itself. To add sample entries, run `npm run seed`.
+It runs at http://localhost:5000 and creates the `expenses` collection by itself. To add sample entries, run `npm run seed`.
 
 **2. Frontend**, in a second terminal
 
@@ -59,10 +61,10 @@ Open http://localhost:5173.
 
 | Where | Name | Purpose |
 |---|---|---|
-| backend | `DATABASE_URL` | PostgreSQL connection string. `POSTGRES_URL`, which Vercel's Supabase integration sets, also works |
+| backend | `MONGODB_URI` | MongoDB connection string |
+| backend | `MONGODB_DB` | Database name, `hisaab` by default |
 | backend | `CORS_ORIGIN` | Frontend addresses allowed to call the API, separated by commas |
 | backend | `PORT` | Local port, 5000 by default |
-| backend | `DATABASE_CA_CERT` | Optional. The database's CA certificate, to verify its identity as well as encrypt |
 | frontend | `VITE_API_URL` | Address of the API, without a trailing slash |
 
 `.env` files are ignored by Git.
@@ -72,6 +74,7 @@ Open http://localhost:5173.
 | Method | Endpoint | Success | Errors |
 |---|---|---|---|
 | GET | `/api/expenses` | 200, all entries | 400, 500 |
+| GET | `/api/expenses/summary` | 200, total income, expense and balance | 400, 500 |
 | GET | `/api/expenses/:id` | 200, one entry | 404, 500 |
 | POST | `/api/expenses` | 201, the new entry | 400, 500 |
 | PUT | `/api/expenses/:id` | 200, replaces every field | 400, 404, 500 |
@@ -79,7 +82,7 @@ Open http://localhost:5173.
 | DELETE | `/api/expenses/:id` | 200 | 404, 500 |
 | GET | `/api/health` | 200, database reachable | 500 |
 
-`GET /api/expenses` also accepts `?category=`, `?type=` and `?search=`.
+`/api/expenses` and `/api/expenses/summary` accept the filters `?category=`, `?type=`, `?search=`, `?from=` and `?to=` (dates as YYYY-MM-DD). More than 600 requests a minute from one address return 429.
 
 An entry:
 
@@ -111,10 +114,10 @@ An entry:
 cd frontend && npm test
 ```
 
-The API tests need a PostgreSQL database that can be wiped:
+The API tests need a MongoDB server. They only touch a database named `hisaab_test`:
 
 ```bash
-cd backend && TEST_DATABASE_URL=postgresql://localhost:5432/hisaab_test npm test
+cd backend && TEST_MONGODB_URI=mongodb://localhost:27017 npm test
 ```
 
 For Postman, import `postman/Hisaab.postman_collection.json`, set the `baseUrl` variable and run the requests in order. It covers a success and an error case for every endpoint.
@@ -125,11 +128,11 @@ For Postman, import `postman/Hisaab.postman_collection.json`, set the `baseUrl` 
 backend/
   src/
     config/        environment variables and shared constants
-    db/            connection pool, table definition, SQL queries
+    db/            connection, collection rules, queries
     validators/    request validation
     controllers/   one function per endpoint
     routes/        URL to controller mapping
-    middleware/    database check and error handling
+    middleware/    rate limiting and error handling
     app.js         Express app
     server.js      starts the app
   tests/           API tests

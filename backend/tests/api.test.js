@@ -1,30 +1,34 @@
-// Runs against a real PostgreSQL database. Set TEST_DATABASE_URL to one that
-// can be wiped; its expenses table is emptied before every test.
+// Runs against a real MongoDB server. Set TEST_MONGODB_URI to one you can write
+// to. Only a separate database named hisaab_test is used, and it is wiped.
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import request from 'supertest';
 
-if (!process.env.TEST_DATABASE_URL) {
-  throw new Error('Set TEST_DATABASE_URL to a disposable database to run the tests.');
+if (!process.env.TEST_MONGODB_URI) {
+  throw new Error('Set TEST_MONGODB_URI to run the tests.');
 }
-process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+process.env.MONGODB_URI = process.env.TEST_MONGODB_URI;
+process.env.MONGODB_DB = 'hisaab_test';
 process.env.CORS_ORIGIN = 'https://hisaab.example/, http://localhost:5173';
 
 const { default: app } = await import('../src/app.js');
-const { closePool, query } = await import('../src/db/pool.js');
-const { ensureSchema } = await import('../src/db/schema.js');
+const { closeConnection, getExpenses } = await import('../src/db/connection.js');
 
 const URL = '/api/expenses';
+const MISSING = '000000000000000000000000';
 const valid = { title: 'Groceries', amount: 1250.5, category: 'Food', date: '2026-01-15', type: 'Expense' };
 const add = async (overrides) =>
   (await request(app).post(URL).send({ ...valid, ...overrides }).expect(201)).body;
 
+let expenses;
 before(async () => {
-  await query('DROP TABLE IF EXISTS expenses');
-  await Promise.all([ensureSchema(), ensureSchema()]);
+  await (await getExpenses()).drop();
+  await closeConnection();
+  // Simultaneous first requests must not trip over each other.
+  [expenses] = await Promise.all([getExpenses(), getExpenses()]);
 });
-beforeEach(() => query('TRUNCATE expenses RESTART IDENTITY'));
-after(closePool);
+beforeEach(() => expenses.deleteMany({}));
+after(closeConnection);
 
 test('GET all returns 200 and an empty array when there is no data', async () => {
   const res = await request(app).get(URL).expect(200);
@@ -58,10 +62,37 @@ test('GET all filters by category, type and literal search text', async () => {
   await request(app).get(`${URL}?category=Food&category=Bills`).expect(400);
 });
 
+test('GET all filters by date range, both ends included', async () => {
+  for (const date of ['2026-01-01', '2026-01-15', '2026-01-31', '2026-02-01']) await add({ date });
+  const count = async (q) => (await request(app).get(URL + q).expect(200)).body.length;
+  assert.equal(await count('?from=2026-01-15'), 3);
+  assert.equal(await count('?from=2026-01-01&to=2026-01-31'), 3);
+  await request(app).get(`${URL}?from=2026-02-30`).expect(400);
+  await request(app).get(`${URL}?from=2026-02-01&to=2026-01-01`).expect(400);
+});
+
+test('GET summary adds up exactly and respects filters', async () => {
+  const empty = await request(app).get(`${URL}/summary`).expect(200);
+  assert.deepEqual(empty.body, {
+    totalIncome: 0, totalExpense: 0, balance: 0, count: 0,
+    expenseByCategory: { Food: 0, Travel: 0, Bills: 0, Other: 0 },
+  });
+  await add({ amount: 1000, type: 'Income', category: 'Other' });
+  await add({ amount: 0.1 });
+  await add({ amount: 0.2 });
+  await add({ amount: 50, category: 'Travel', date: '2025-06-01' });
+  const all = (await request(app).get(`${URL}/summary`).expect(200)).body;
+  assert.equal(all.totalExpense, 50.3);
+  assert.equal(all.balance, 949.7);
+  assert.deepEqual(all.expenseByCategory, { Food: 0.3, Travel: 50, Bills: 0, Other: 0 });
+  assert.equal((await request(app).get(`${URL}/summary?from=2026-01-01`)).body.balance, 999.7);
+  await request(app).get(`${URL}/summary?type=nope`).expect(400);
+});
+
 test('GET one returns 200, or 404 when the id cannot match', async () => {
   const { id } = await add();
   assert.equal((await request(app).get(`${URL}/${id}`).expect(200)).body.id, id);
-  for (const bad of ['9999', 'abc', '-1', '0', '1.5', '99999999999999999999']) {
+  for (const bad of [MISSING, '9999', 'abc', '-1', 'zzzzzzzzzzzzzzzzzzzzzzzz', `${id}0`]) {
     const res = await request(app).get(`${URL}/${bad}`).expect(404);
     assert.equal(res.body.message, 'Expense not found');
   }
@@ -111,7 +142,7 @@ test('PUT replaces a record and needs every field', async () => {
   assert.equal(res.body.title, 'Refund');
   assert.equal(res.body.type, 'Income');
   await request(app).put(`${URL}/${id}`).send({ title: 'Only title' }).expect(400);
-  await request(app).put(`${URL}/9999`).send(next).expect(404);
+  await request(app).put(`${URL}/${MISSING}`).send(next).expect(404);
 });
 
 test('PATCH changes only the fields sent', async () => {
@@ -121,7 +152,7 @@ test('PATCH changes only the fields sent', async () => {
   assert.equal(res.body.title, valid.title);
   await request(app).patch(`${URL}/${id}`).send({}).expect(400);
   await request(app).patch(`${URL}/${id}`).send({ title: '' }).expect(400);
-  await request(app).patch(`${URL}/9999`).send({ amount: 10 }).expect(404);
+  await request(app).patch(`${URL}/${MISSING}`).send({ amount: 10 }).expect(404);
 });
 
 test('DELETE removes a record once, then returns 404', async () => {
@@ -131,10 +162,27 @@ test('DELETE removes a record once, then returns 404', async () => {
   await request(app).get(`${URL}/${id}`).expect(404);
 });
 
-test('SQL in a title is stored as plain text', async () => {
-  const title = "'); DROP TABLE expenses; --";
-  assert.equal((await add({ title })).title, title);
-  assert.equal((await request(app).get(URL).expect(200)).body.length, 1);
+test('Query operators and patterns are treated as plain data', async () => {
+  await add({ title: 'a.*b (50%) $x' });
+  await request(app).post(URL).send({ ...valid, title: { $gt: '' } }).expect(400);
+  await request(app).patch(`${URL}/${MISSING}`).send({ $set: { title: 'x' } }).expect(404);
+  const search = async (q) => (await request(app).get(URL).query({ search: q }).expect(200)).body.length;
+  assert.equal(await search('.*b (50%) $'), 1);
+  assert.equal(await search('a...'), 0);
+  assert.equal(await search('('), 1);
+});
+
+test('Extra fields are dropped, and an id cannot be changed', async () => {
+  const { id } = await add({ hacked: true });
+  assert.equal((await expenses.findOne({})).hacked, undefined);
+  const res = await request(app).patch(`${URL}/${id}`).send({ id: MISSING, _id: MISSING, amount: 3 }).expect(200);
+  assert.equal(res.body.id, id);
+});
+
+test('The database itself refuses invalid documents', async () => {
+  const now = new Date();
+  await assert.rejects(expenses.insertOne({ ...valid, amount: -5, createdAt: now, updatedAt: now }));
+  await assert.rejects(expenses.insertOne({ title: 'only a title' }));
 });
 
 test('CORS allows listed origins only', async () => {
@@ -144,17 +192,31 @@ test('CORS allows listed origins only', async () => {
   assert.equal(no.headers['access-control-allow-origin'], undefined);
 });
 
+test('Too many requests from one address return 429', async () => {
+  const { createRateLimiter } = await import('../src/middleware/rateLimiter.js');
+  const { default: express } = await import('express');
+  const small = express().use(createRateLimiter({ limit: 2 })).get('/', (req, res) => res.json({}));
+  await request(small).get('/').expect(200);
+  await request(small).get('/').expect(200);
+  assert.match((await request(small).get('/').expect(429)).body.message, /Too many requests/);
+});
+
 test('Unknown routes and malformed URLs return JSON errors', async () => {
   assert.match((await request(app).get('/api/nope').expect(404)).body.message, /Route not found/);
   assert.ok((await request(app).get(`${URL}/%E0%A4%A`).expect(400)).body.message);
 });
 
-test('A database failure returns 500 without leaking details', async () => {
-  await query('ALTER TABLE expenses RENAME TO expenses_hidden');
+test('A database failure returns 500 without leaking details, then recovers', async () => {
+  const { find } = Object.getPrototypeOf(expenses);
+  expenses.find = () => {
+    throw new Error('secret-host.mongodb.net refused the connection');
+  };
   try {
     const res = await request(app).get(URL).expect(500);
-    assert.doesNotMatch(res.body.message, /relation|expenses_hidden/);
+    assert.doesNotMatch(res.text, /secret-host/);
   } finally {
-    await query('ALTER TABLE expenses_hidden RENAME TO expenses');
+    delete expenses.find;
   }
+  assert.equal(expenses.find, find);
+  await request(app).get(URL).expect(200);
 });

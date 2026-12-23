@@ -117,7 +117,28 @@
       ]
     },
     {
-      "name": "5. Get one expense (200)",
+      "name": "5. Get summary totals (200)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/expenses/summary"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+              "pm.test('Response is JSON', () => pm.response.to.be.json);",
+              "pm.test('Balance is income minus expense', () => { const s = pm.response.json(); pm.expect(s.balance).to.be.closeTo(s.totalIncome - s.totalExpense, 0.001); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Get one expense (200)",
       "request": {
         "method": "GET",
         "header": [],
@@ -137,11 +158,11 @@
       ]
     },
     {
-      "name": "6. Get one, id does not exist (404)",
+      "name": "7. Get one, id does not exist (404)",
       "request": {
         "method": "GET",
         "header": [],
-        "url": "{{baseUrl}}/api/expenses/999999"
+        "url": "{{baseUrl}}/api/expenses/000000000000000000000000"
       },
       "event": [
         {
@@ -158,7 +179,7 @@
       ]
     },
     {
-      "name": "7. Replace expense with PUT (200)",
+      "name": "8. Replace expense with PUT (200)",
       "request": {
         "method": "PUT",
         "header": [
@@ -192,7 +213,7 @@
       ]
     },
     {
-      "name": "8. Update one field with PATCH (200)",
+      "name": "9. Update one field with PATCH (200)",
       "request": {
         "method": "PATCH",
         "header": [
@@ -227,7 +248,7 @@
       ]
     },
     {
-      "name": "9. Update with invalid data (400)",
+      "name": "10. Update with invalid data (400)",
       "request": {
         "method": "PATCH",
         "header": [
@@ -261,7 +282,7 @@
       ]
     },
     {
-      "name": "10. Update, id does not exist (404)",
+      "name": "11. Update, id does not exist (404)",
       "request": {
         "method": "PUT",
         "header": [
@@ -270,7 +291,7 @@
             "value": "application/json"
           }
         ],
-        "url": "{{baseUrl}}/api/expenses/999999",
+        "url": "{{baseUrl}}/api/expenses/000000000000000000000000",
         "body": {
           "mode": "raw",
           "raw": "{\n  \"title\": \"Groceries\",\n  \"amount\": 1250.5,\n  \"category\": \"Food\",\n  \"date\": \"2026-01-15\",\n  \"type\": \"Expense\"\n}",
@@ -296,7 +317,7 @@
       ]
     },
     {
-      "name": "11. Delete expense (200)",
+      "name": "12. Delete expense (200)",
       "request": {
         "method": "DELETE",
         "header": [],
@@ -316,7 +337,7 @@
       ]
     },
     {
-      "name": "12. Delete the same expense again (404)",
+      "name": "13. Delete the same expense again (404)",
       "request": {
         "method": "DELETE",
         "header": [],

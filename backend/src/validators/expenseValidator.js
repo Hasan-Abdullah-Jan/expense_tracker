@@ -95,7 +95,7 @@ export function validateExpense(body, { partial = false } = {}) {
   return Object.keys(errors).length ? { errors } : { values };
 }
 
-/** Validates the optional ?category= &type= &search= filters. */
+/** Validates the optional ?category= &type= &search= &from= &to= filters. */
 export function validateFilters(queryParams) {
   const errors = {};
   const values = {};
@@ -110,12 +110,19 @@ export function validateFilters(queryParams) {
     if (result.error) errors.search = 'Search text is not valid';
     else values.search = result.value;
   }
+  for (const field of ['from', 'to']) {
+    if (isBlank(queryParams[field])) continue;
+    const result = RULES.date(queryParams[field]);
+    if (result.error) errors[field] = result.error.replace('Date', `"${field}"`);
+    else values[field] = result.value;
+  }
+  if (values.from && values.to && values.from > values.to) {
+    errors.from = '"from" must not be later than "to"';
+  }
   return Object.keys(errors).length ? { errors } : { values };
 }
 
-/** Returns a usable id, or null for anything that cannot match a record. */
+/** Returns the id, or null for anything that is not shaped like a MongoDB ObjectId. */
 export function parseId(raw) {
-  if (!/^\d{1,10}$/.test(raw)) return null;
-  const id = Number(raw);
-  return id >= 1 && id <= 2_147_483_647 ? id : null;
+  return /^[0-9a-f]{24}$/i.test(raw) ? raw : null;
 }
