@@ -14,23 +14,34 @@ export function summarize(entries) {
   return { income: income / 100, expense: expense / 100, balance: (income - expense) / 100 };
 }
 
+/** The month a period stands for, as 'YYYY-MM', or null if it is not a single month. */
+export function monthOf(period, today = new Date()) {
+  if (/^\d{4}-\d{2}$/.test(period)) return period;
+  const offset = { 'this-month': 0, 'last-month': 1 }[period];
+  if (offset === undefined) return null;
+  return toDateString(new Date(today.getFullYear(), today.getMonth() - offset, 1)).slice(0, 7);
+}
+
+export function monthBefore(key) {
+  const [year, month] = key.split('-').map(Number);
+  return toDateString(new Date(year, month - 2, 1)).slice(0, 7);
+}
+
+/** `period` is 'all', 'this-month', 'last-month', 'this-year' or a month such as '2026-01'. */
 export function inPeriod(entries, period, today = new Date()) {
   if (period === 'all') return entries;
   const year = today.getFullYear();
-  const month = today.getMonth();
-  const prefix = {
-    'this-month': toDateString(new Date(year, month, 1)).slice(0, 7),
-    'last-month': toDateString(new Date(year, month - 1, 1)).slice(0, 7),
-    'this-year': String(year),
-  }[period];
+  const prefix = period === 'this-year' ? String(year) : monthOf(period, today);
   return entries.filter((entry) => entry.date.startsWith(prefix));
 }
 
+// Ids start with their creation time, so a larger id means a newer entry.
+const byId = (a, b) => (a.id < b.id ? -1 : 1);
 const COMPARE = {
-  newest: (a, b) => b.date.localeCompare(a.date) || b.id - a.id,
-  oldest: (a, b) => a.date.localeCompare(b.date) || a.id - b.id,
-  highest: (a, b) => b.amount - a.amount || b.id - a.id,
-  lowest: (a, b) => a.amount - b.amount || b.id - a.id,
+  newest: (a, b) => b.date.localeCompare(a.date) || byId(b, a),
+  oldest: (a, b) => a.date.localeCompare(b.date) || byId(a, b),
+  highest: (a, b) => b.amount - a.amount || byId(b, a),
+  lowest: (a, b) => a.amount - b.amount || byId(b, a),
 };
 
 export function filterAndSort(entries, { category, type, search, sort }) {
