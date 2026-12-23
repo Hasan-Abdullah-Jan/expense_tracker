@@ -2,6 +2,9 @@
 
 Hisaab (حساب, "account") records what you earn and spend, and shows your total income, total expense and balance. Entries can be added, edited, deleted, searched and filtered by category.
 
+**Live app:** https://hisaab-web-ruddy.vercel.app  
+**Live API:** https://hisaab-api-beta.vercel.app/api/expenses
+
 | Layer | Technology |
 |---|---|
 | Frontend | React 19 (Vite) |
