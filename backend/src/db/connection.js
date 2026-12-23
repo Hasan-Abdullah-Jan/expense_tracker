@@ -14,7 +14,7 @@ function getClient() {
     client = new MongoClient(env.mongoUri, {
       maxPoolSize: 5,
       // Fail with an error instead of leaving a request hanging.
-      serverSelectionTimeoutMS: 10_000,
+      serverSelectionTimeoutMS: 5_000,
       socketTimeoutMS: 20_000,
     });
     // Lets Vercel close idle connections before it pauses the server.
@@ -63,18 +63,22 @@ async function prepare() {
  */
 export function getExpenses() {
   ready ??= prepare().catch((error) => {
-    ready = undefined;
+    // A client that failed to connect stays closed for good, so the next
+    // request needs a new one.
+    closeConnection().catch(() => {});
     throw error;
   });
   return ready;
 }
 
 export async function ping() {
+  await getExpenses();
   await getClient().db(env.mongoDb).command({ ping: 1 });
 }
 
 export async function closeConnection() {
-  await client?.close();
+  const closing = client;
   client = undefined;
   ready = undefined;
+  await closing?.close();
 }
