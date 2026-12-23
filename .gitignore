@@ -1,0 +1,16 @@
+# dependencies
+node_modules/
+venv/
+
+# secrets: never commit real environment files
+.env
+.env.*
+!.env.example
+
+# build output, logs, tooling
+dist/
+coverage/
+*.log
+.vercel
+.DS_Store
+.vscode/
