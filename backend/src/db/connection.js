@@ -15,7 +15,7 @@ function getClient() {
       maxPoolSize: 5,
       // Fail with an error instead of leaving a request hanging.
       serverSelectionTimeoutMS: 10_000,
-      timeoutMS: 15_000,
+      socketTimeoutMS: 20_000,
     });
     // Lets Vercel close idle connections before it pauses the server.
     if (process.env.VERCEL) attachDatabasePool(client);
